@@ -23,6 +23,8 @@ export default function AdminDashboardPage() {
       ]);
       setNovels(novelsRes.novels);
       if (usersRes) setUserStats(usersRes.stats);
+    } catch {
+      // AdminShell handles redirecting unauthenticated sessions
     } finally {
       setLoading(false);
     }

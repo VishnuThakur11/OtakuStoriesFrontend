@@ -23,6 +23,30 @@ import type {
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, '') ?? 'http://localhost:5001/api';
 
+const TOKEN_STORAGE_KEY = 'otaku_story_auth_token';
+
+function getStoredToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setStoredToken(token: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (token) {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    } else {
+      window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
 const inflightGetRequests = new Map<string, Promise<unknown>>();
 const clientGetCache = new Map<string, { value: unknown; expiresAt: number }>();
 const CLIENT_CACHE_TTL_MS = 15_000;
@@ -58,8 +82,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const authToken = getStoredToken();
   const headers: Record<string, string> = {
     ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
     ...((options.headers as Record<string, string>) ?? {}),
   };
 
@@ -103,18 +129,33 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
 export const api = {
   auth: {
-    me: () => request<{ user: AuthUser | null }>('/auth/me'),
-    login: (body: { email: string; password: string }) =>
-      request<{ user: AuthUser }>('/auth/login', {
+    me: async () => {
+      const res = await request<{ user: AuthUser | null }>('/auth/me');
+      if (!res.user) {
+        setStoredToken(null);
+      }
+      return res;
+    },
+    login: async (body: { email: string; password: string }) => {
+      const res = await request<{ user: AuthUser; token?: string }>('/auth/login', {
         method: 'POST',
         body: JSON.stringify(body),
-      }),
-    register: (body: { name: string; email: string; password: string }) =>
-      request<{ user: AuthUser }>('/auth/register', {
+      });
+      if (res.token) setStoredToken(res.token);
+      return res;
+    },
+    register: async (body: { name: string; email: string; password: string }) => {
+      const res = await request<{ user: AuthUser; token?: string }>('/auth/register', {
         method: 'POST',
         body: JSON.stringify(body),
-      }),
-    logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
+      });
+      if (res.token) setStoredToken(res.token);
+      return res;
+    },
+    logout: async () => {
+      setStoredToken(null);
+      return request<{ ok: boolean }>('/auth/logout', { method: 'POST' });
+    },
   },
 
   novels: {
