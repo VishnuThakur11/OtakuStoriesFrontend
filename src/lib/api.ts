@@ -456,6 +456,11 @@ export const api = {
         `/users${qs ? `?${qs}` : ''}`
       );
     },
+    create: (body: { name: string; email: string; password: string; role: UserRole }) =>
+      request<{ user: AdminUserRecord }>('/users', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
     update: (id: string, body: { role?: UserRole; status?: UserStatus }) =>
       request<{ user: AuthUser }>(`/users/${encodeURIComponent(id)}`, {
         method: 'PATCH',

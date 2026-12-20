@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   Play,
+  Trash2,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -280,13 +281,29 @@ export function SeriesDetailView({ slug }: { slug: string }) {
             ) : progress && progress.bookmarks.length > 0 ? (
               <ul className="mt-3 space-y-2">
                 {progress.bookmarks.map((bm) => (
-                  <li key={bm._id}>
+                  <li
+                    key={bm._id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-stone-900/10 bg-[#faf6f0] px-3 py-2 text-xs text-[#1f1a17]"
+                  >
                     <Link
                       href={`/read/${novel.slug}/${bm.chapterNumber}?page=${bm.pageNumber}`}
-                      className="block rounded-lg border border-stone-900/10 bg-[#faf6f0] px-3 py-2 text-xs text-[#1f1a17] hover:border-stone-900/40"
+                      className="truncate font-medium hover:text-[#9a3412] hover:underline"
                     >
                       {bm.label}
                     </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void api.progress
+                          .removeBookmark(novel._id, bm._id)
+                          .then((res) => setProgress(res.progress))
+                          .catch(() => undefined);
+                      }}
+                      aria-label={`Remove ${bm.label}`}
+                      className="shrink-0 text-stone-400 hover:text-rose-600 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </li>
                 ))}
               </ul>

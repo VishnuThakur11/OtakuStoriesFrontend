@@ -1,6 +1,17 @@
 'use client';
 
-import { Search, Shield, ShieldOff, Trash2, UserCheck, UserMinus } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  Search,
+  Shield,
+  ShieldOff,
+  Trash2,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { AdminShell } from '@/components/admin/AdminShell';
 import { useAuth } from '@/components/providers/AuthProvider';
@@ -27,7 +38,18 @@ export default function AdminUsersPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | UserStatus>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<AdminUserRecord | null>(null);
+
+  // Add User modal state
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [newRole, setNewRole] = useState<UserRole>('watcher');
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -89,10 +111,51 @@ export default function AdminUsersPage() {
     }
   };
 
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateError('');
+    setCreating(true);
+    try {
+      const { user: created } = await api.users.create({
+        name: newName.trim(),
+        email: newEmail.trim(),
+        password: newPassword,
+        role: newRole,
+      });
+      setAddModalOpen(false);
+      setNewName('');
+      setNewEmail('');
+      setNewPassword('');
+      setNewRole('watcher');
+      setNotice(
+        `Created ${created.role === 'admin' ? 'Admin' : 'Customer'} account for ${created.email}.`
+      );
+      setTimeout(() => setNotice(''), 3500);
+      await loadUsers();
+    } catch (err) {
+      setCreateError(err instanceof ApiError ? err.message : 'Unable to create user');
+    } finally {
+      setCreating(false);
+    }
+  };
+
   return (
     <AdminShell
       title="Users & Watchers"
       subtitle="Monitor newly registered readers, manage access roles, and inspect reading engagement."
+      actions={
+        <button
+          type="button"
+          onClick={() => {
+            setCreateError('');
+            setAddModalOpen(true);
+          }}
+          className="inline-flex items-center gap-2 rounded-xl gold-button-gradient px-4 py-2.5 text-sm font-semibold hover:opacity-90 cursor-pointer"
+        >
+          <UserPlus className="h-4 w-4" />
+          Add User
+        </button>
+      }
     >
       {/* Metrics Summary */}
       <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -144,7 +207,7 @@ export default function AdminUsersPage() {
             className="rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-page)] px-3 py-2 text-xs font-medium"
           >
             <option value="all">All Roles</option>
-            <option value="watcher">Watchers</option>
+            <option value="watcher">Customers (Watchers)</option>
             <option value="admin">Admins</option>
           </select>
 
@@ -160,6 +223,12 @@ export default function AdminUsersPage() {
           </select>
         </div>
       </section>
+
+      {notice && (
+        <p className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-700">
+          {notice}
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="mt-4 rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-600">
@@ -350,6 +419,134 @@ export default function AdminUsersPage() {
         onConfirm={() => void handleConfirmDelete()}
         onCancel={() => setDeleteTarget(null)}
       />
+
+      {addModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-user-title"
+          onClick={() => setAddModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface-card)] p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] pb-3">
+              <h2 id="add-user-title" className="font-display text-xl font-bold">
+                Add New User
+              </h2>
+              <button
+                type="button"
+                onClick={() => setAddModalOpen(false)}
+                aria-label="Close modal"
+                className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--surface-elevated)] cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateUser} className="mt-4 space-y-4">
+              <div>
+                <label htmlFor="new-user-name" className="block text-xs font-semibold mb-1">
+                  Full Name
+                </label>
+                <input
+                  id="new-user-name"
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="e.g., Renji Sato"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-page)] px-3.5 py-2 text-sm outline-none focus:border-[var(--accent-primary)]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="new-user-email" className="block text-xs font-semibold mb-1">
+                  Email Address
+                </label>
+                <input
+                  id="new-user-email"
+                  type="email"
+                  required
+                  value={newEmail}
+                  onChange={(e) => setNewEmail(e.target.value)}
+                  placeholder="user@example.com"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-page)] px-3.5 py-2 text-sm outline-none focus:border-[var(--accent-primary)]"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label htmlFor="new-user-password" className="block text-xs font-semibold">
+                    Password (min 8 characters)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)] cursor-pointer"
+                  >
+                    {showNewPassword ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                    {showNewPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+                <input
+                  id="new-user-password"
+                  type={showNewPassword ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  maxLength={128}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-page)] px-3.5 py-2 text-sm outline-none focus:border-[var(--accent-primary)]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="new-user-role" className="block text-xs font-semibold mb-1">
+                  Account Role
+                </label>
+                <select
+                  id="new-user-role"
+                  value={newRole}
+                  onChange={(e) => setNewRole(e.target.value as UserRole)}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-page)] px-3.5 py-2 text-sm outline-none focus:border-[var(--accent-primary)]"
+                >
+                  <option value="watcher">Customer (Watcher / Reader)</option>
+                  <option value="admin">Admin (Full Studio Access)</option>
+                </select>
+              </div>
+
+              {createError && (
+                <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-600">
+                  {createError}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddModalOpen(false)}
+                  className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="rounded-xl gold-button-gradient px-4 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-60 cursor-pointer"
+                >
+                  {creating ? 'Creating...' : 'Create User'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </AdminShell>
   );
 }

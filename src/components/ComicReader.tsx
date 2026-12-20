@@ -14,7 +14,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { api } from '@/lib/api';
-import type { Chapter, ChapterSummary, Novel } from '@/types/story';
+import type { Chapter, ChapterSummary, Novel, ReadingProgress } from '@/types/story';
 
 type ComicMode = 'webtoon' | 'single' | 'double';
 
@@ -46,8 +46,27 @@ export function ComicReader({
   const [pageIndex, setPageIndex] = useState(
     Math.min(Math.max(0, initialPage - 1), Math.max(0, pages.length - 1))
   );
+  const [progress, setProgress] = useState<ReadingProgress | null>(null);
   const [bookmarkMsg, setBookmarkMsg] = useState('');
+  const bookmarkTimerRef = useRef<number | null>(null);
   const touchStartX = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!user) {
+      setProgress(null);
+      return;
+    }
+    let active = true;
+    void api.progress
+      .getForNovel(novel._id)
+      .then((res) => {
+        if (active) setProgress(res.progress);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [user, novel._id]);
 
   // Preload only the next 1-2 comic pages in paged modes
   useEffect(() => {
@@ -71,6 +90,7 @@ export function ComicReader({
           currentPage: pageIndex + 1,
           scrollPercent: pct,
         })
+        .then((res) => setProgress(res.progress))
         .catch(() => undefined);
     }, 500);
     return () => clearTimeout(timer);
@@ -109,23 +129,37 @@ export function ComicReader({
     return () => window.removeEventListener('keydown', onKey);
   }, [mode, goNext, goPrev]);
 
+  const showToast = (msg: string) => {
+    setBookmarkMsg(msg);
+    if (bookmarkTimerRef.current) window.clearTimeout(bookmarkTimerRef.current);
+    bookmarkTimerRef.current = window.setTimeout(() => setBookmarkMsg(''), 2500);
+  };
+
+  const activePageBookmark = progress?.bookmarks.find(
+    (b) => b.chapterNumber === chapter.chapterNumber && b.pageNumber === pageIndex + 1
+  );
+
   const handleBookmark = async () => {
     if (!user) {
-      setBookmarkMsg('Sign in to bookmark');
-      setTimeout(() => setBookmarkMsg(''), 2000);
+      showToast('Sign in to bookmark');
       return;
     }
     try {
-      await api.progress.addBookmark(novel._id, {
-        chapterNumber: chapter.chapterNumber,
-        pageNumber: pageIndex + 1,
-        label: `Ch. ${chapter.chapterNumber} · Page ${pageIndex + 1}`,
-      });
-      setBookmarkMsg('Bookmarked');
+      if (activePageBookmark) {
+        const res = await api.progress.removeBookmark(novel._id, activePageBookmark._id);
+        setProgress(res.progress);
+        showToast('Bookmark removed');
+      } else {
+        const res = await api.progress.addBookmark(novel._id, {
+          chapterNumber: chapter.chapterNumber,
+          pageNumber: pageIndex + 1,
+          label: `Ch. ${chapter.chapterNumber} · Page ${pageIndex + 1}`,
+        });
+        setProgress(res.progress);
+        showToast('Bookmarked');
+      }
     } catch (err) {
-      setBookmarkMsg(err instanceof Error ? err.message : 'Unable to save bookmark');
-    } finally {
-      setTimeout(() => setBookmarkMsg(''), 2500);
+      showToast(err instanceof Error ? err.message : 'Unable to update bookmark');
     }
   };
 
@@ -150,19 +184,24 @@ export function ComicReader({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             {bookmarkMsg && (
-              <span className="hidden sm:inline text-[11px] font-medium text-[#b45309]">
+              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-[#b45309]">
                 {bookmarkMsg}
               </span>
             )}
             <button
               type="button"
               onClick={() => void handleBookmark()}
-              aria-label="Bookmark page"
-              className="rounded-full border border-stone-900/15 bg-white p-2 text-stone-700 hover:text-[#1f1a17] cursor-pointer"
+              aria-label={activePageBookmark ? 'Remove page bookmark' : 'Bookmark page'}
+              aria-pressed={Boolean(activePageBookmark)}
+              className={`rounded-full border p-2 cursor-pointer transition-colors ${
+                activePageBookmark
+                  ? 'border-[#b45309]/50 bg-amber-50 text-[#b45309]'
+                  : 'border-stone-900/15 bg-white text-stone-700 hover:text-[#1f1a17]'
+              }`}
             >
-              <Bookmark className="h-4 w-4" />
+              <Bookmark className={`h-4 w-4 ${activePageBookmark ? 'fill-current' : ''}`} />
             </button>
 
             <div className="flex items-center rounded-full border border-stone-900/15 bg-white p-0.5 text-[11px] font-semibold">

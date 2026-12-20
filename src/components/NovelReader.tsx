@@ -7,14 +7,15 @@ import {
   ChevronRight,
   List,
   Settings2,
+  Trash2,
   X,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { SafeHtmlBlock } from '@/components/book/SafeHtmlBlock';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { api } from '@/lib/api';
-import type { Chapter, ChapterSummary, Novel } from '@/types/story';
+import type { Chapter, ChapterSummary, Novel, ReadingProgress } from '@/types/story';
 
 type ReaderSurface = 'dark' | 'sepia' | 'light';
 
@@ -73,7 +74,9 @@ export function NovelReader({
   const [lineHeight, setLineHeight] = useState(1.85);
   const [showSettings, setShowSettings] = useState(false);
   const [showToc, setShowToc] = useState(false);
+  const [progress, setProgress] = useState<ReadingProgress | null>(null);
   const [bookmarkMsg, setBookmarkMsg] = useState('');
+  const bookmarkTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     try {
@@ -99,7 +102,18 @@ export function NovelReader({
   }, [surface, fontSize, lineHeight]);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setProgress(null);
+      return;
+    }
+    let active = true;
+    void api.progress
+      .getForNovel(novel._id)
+      .then((res) => {
+        if (active) setProgress(res.progress);
+      })
+      .catch(() => undefined);
+
     const timer = setTimeout(() => {
       void api.progress
         .save(novel._id, {
@@ -107,9 +121,15 @@ export function NovelReader({
           currentPage: 1,
           scrollPercent: 100,
         })
+        .then((res) => {
+          if (active) setProgress(res.progress);
+        })
         .catch(() => undefined);
     }, 600);
-    return () => clearTimeout(timer);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [user, novel._id, chapter.chapterNumber]);
 
   const composedHtml = useMemo(() => {
@@ -139,23 +159,46 @@ export function NovelReader({
     return `${startPlates}${chapter.content}${endPlates}`;
   }, [chapter.content, chapter.illustrations, chapter.title]);
 
+  const showToast = (msg: string) => {
+    setBookmarkMsg(msg);
+    if (bookmarkTimerRef.current) window.clearTimeout(bookmarkTimerRef.current);
+    bookmarkTimerRef.current = window.setTimeout(() => setBookmarkMsg(''), 2500);
+  };
+
+  const activeChapterBookmark = progress?.bookmarks.find(
+    (b) => b.chapterNumber === chapter.chapterNumber
+  );
+
   const handleBookmark = async () => {
     if (!user) {
-      setBookmarkMsg('Sign in to bookmark');
-      setTimeout(() => setBookmarkMsg(''), 2000);
+      showToast('Sign in to bookmark');
       return;
     }
     try {
-      await api.progress.addBookmark(novel._id, {
-        chapterNumber: chapter.chapterNumber,
-        pageNumber: 1,
-        label: `Ch. ${chapter.chapterNumber}: ${chapter.title}`,
-      });
-      setBookmarkMsg('Chapter bookmarked');
+      if (activeChapterBookmark) {
+        const res = await api.progress.removeBookmark(novel._id, activeChapterBookmark._id);
+        setProgress(res.progress);
+        showToast('Bookmark removed');
+      } else {
+        const res = await api.progress.addBookmark(novel._id, {
+          chapterNumber: chapter.chapterNumber,
+          pageNumber: 1,
+          label: `Ch. ${chapter.chapterNumber}: ${chapter.title}`,
+        });
+        setProgress(res.progress);
+        showToast('Chapter bookmarked');
+      }
     } catch (err) {
-      setBookmarkMsg(err instanceof Error ? err.message : 'Unable to save bookmark');
-    } finally {
-      setTimeout(() => setBookmarkMsg(''), 2500);
+      showToast(err instanceof Error ? err.message : 'Unable to update bookmark');
+    }
+  };
+
+  const handleRemoveBookmark = async (bookmarkId: string) => {
+    try {
+      const res = await api.progress.removeBookmark(novel._id, bookmarkId);
+      setProgress(res.progress);
+    } catch {
+      // Ignore silent failure
     }
   };
 
@@ -182,17 +225,23 @@ export function NovelReader({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {bookmarkMsg && (
-              <span className="hidden sm:inline text-[11px] font-medium text-[#b45309]">{bookmarkMsg}</span>
+              <span className="rounded-full bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#b45309]">
+                {bookmarkMsg}
+              </span>
             )}
             <button
               type="button"
               onClick={() => void handleBookmark()}
-              aria-label="Bookmark chapter"
-              className={`rounded-lg border ${st.border} p-2 cursor-pointer`}
+              aria-label={activeChapterBookmark ? 'Remove bookmark' : 'Bookmark chapter'}
+              aria-pressed={Boolean(activeChapterBookmark)}
+              title={activeChapterBookmark ? 'Remove bookmark' : 'Bookmark this chapter'}
+              className={`rounded-lg border ${st.border} p-2 cursor-pointer transition-colors ${
+                activeChapterBookmark ? 'text-[#b45309] border-[#b45309]/50 bg-amber-500/10' : ''
+              }`}
             >
-              <Bookmark className="h-4 w-4" />
+              <Bookmark className={`h-4 w-4 ${activeChapterBookmark ? 'fill-current' : ''}`} />
             </button>
             <button
               type="button"
@@ -352,6 +401,42 @@ export function NovelReader({
                 </li>
               ))}
             </ul>
+
+            {user && (
+              <div className="mt-6 border-t border-current/15 pt-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider mb-2">
+                  Saved Bookmarks ({progress?.bookmarks.length ?? 0})
+                </h3>
+                {progress && progress.bookmarks.length > 0 ? (
+                  <ul className="space-y-1.5">
+                    {progress.bookmarks.map((bm) => (
+                      <li
+                        key={bm._id}
+                        className={`flex items-center justify-between gap-2 rounded-lg border ${st.border} px-2.5 py-1.5 text-xs`}
+                      >
+                        <Link
+                          href={`/read/${novel.slug}/${bm.chapterNumber}`}
+                          onClick={() => setShowToc(false)}
+                          className="truncate font-medium text-[#b45309] hover:underline"
+                        >
+                          {bm.label}
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => void handleRemoveBookmark(bm._id)}
+                          aria-label={`Remove ${bm.label}`}
+                          className="shrink-0 p-1 text-rose-500 hover:opacity-75 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className={`text-xs ${st.muted}`}>Tap the bookmark icon while reading to save chapters.</p>
+                )}
+              </div>
+            )}
           </aside>
         </div>
       )}
