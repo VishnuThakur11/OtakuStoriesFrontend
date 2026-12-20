@@ -282,13 +282,19 @@ function HomeShowcaseContent() {
 
                 <div className="mt-6 flex flex-wrap items-center gap-3">
                   <Link
-                    href={`/read/${activeNovel.slug}/${activeProgress?.chapter ?? 1}`}
+                    href={
+                      activeNovel.chapterCount > 0 || activeProgress
+                        ? `/read/${activeNovel.slug}/${activeProgress?.chapter ?? 1}`
+                        : `/series/${activeNovel.slug}`
+                    }
                     className="inline-flex items-center gap-2 rounded-full bg-[#1f1a17] px-6 py-2.5 text-xs font-semibold text-[#faf6f0] shadow-md shadow-stone-900/15 hover:bg-[#382f2a] transition-colors"
                   >
                     <span>
                       {activeProgress
                         ? `Continue Ch. ${activeProgress.chapter}`
-                        : 'Read Chapter 1'}
+                        : activeNovel.chapterCount > 0
+                          ? 'Read Chapter 1'
+                          : 'View Series'}
                     </span>
                     <ArrowRight className="h-3.5 w-3.5" />
                   </Link>

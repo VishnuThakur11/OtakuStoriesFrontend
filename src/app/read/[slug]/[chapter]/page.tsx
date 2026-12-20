@@ -47,8 +47,14 @@ function ReadSeriesChapterContent() {
           nextChapterNumber: res.navigation.nextChapterNumber,
         });
       })
-      .catch(() => {
-        if (active) setError('Chapter could not be loaded.');
+      .catch((err) => {
+        if (active) {
+          setError(
+            err instanceof Error && err.message
+              ? err.message
+              : 'This chapter is not published yet.'
+          );
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
