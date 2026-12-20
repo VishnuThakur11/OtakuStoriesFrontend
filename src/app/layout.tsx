@@ -3,7 +3,6 @@ import { Cormorant_Garamond, Inter, Lora } from 'next/font/google';
 import './globals.css';
 import { Navbar } from '@/components/layout/Navbar';
 import { AuthProvider } from '@/components/providers/AuthProvider';
-import { LiteModeProvider } from '@/components/providers/LiteModeProvider';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -22,9 +21,9 @@ const cormorant = Cormorant_Garamond({
 });
 
 export const metadata: Metadata = {
-  title: 'Otaku Story — Comics & Light Novel Library',
+  title: 'Otaku Story — Comics, Light Novels & Anime Videos',
   description:
-    'Read illustrated light novels and comics with modular 3D inspection and fast low-end device performance.',
+    'Read illustrated light novels, comics, and watch anime explanation videos — fast and lightweight on every device.',
 };
 
 export default function RootLayout({
@@ -43,10 +42,8 @@ export default function RootLayout({
       </head>
       <body className="antialiased min-h-screen flex flex-col">
         <AuthProvider>
-          <LiteModeProvider>
-            <Navbar />
-            <main className="flex-1">{children}</main>
-          </LiteModeProvider>
+          <Navbar />
+          <main className="flex-1">{children}</main>
         </AuthProvider>
       </body>
     </html>

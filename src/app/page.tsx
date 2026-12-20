@@ -1,6 +1,5 @@
 'use client';
 
-import Lenis from 'lenis';
 import {
   ArrowRight,
   BookOpen,
@@ -11,12 +10,10 @@ import {
   Play,
   Plus,
 } from 'lucide-react';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   Suspense,
-  useCallback,
   useDeferredValue,
   useEffect,
   useMemo,
@@ -24,7 +21,6 @@ import {
 } from 'react';
 import { BookCard } from '@/components/book/BookCard';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { useLiteMode } from '@/components/providers/LiteModeProvider';
 import { PlaylistSelectorModal } from '@/components/video/PlaylistSelectorModal';
 import { api } from '@/lib/api';
 import type {
@@ -34,11 +30,6 @@ import type {
   SeriesFormat,
   VideoCategory,
 } from '@/types/story';
-
-const HeroStageCanvas = dynamic(
-  () => import('@/components/three/HeroStageCanvas').then((m) => m.HeroStageCanvas),
-  { ssr: false }
-);
 
 const VIDEO_CATEGORIES: Array<{ label: string; value: '' | VideoCategory }> = [
   { label: 'All Videos', value: '' },
@@ -50,7 +41,6 @@ const VIDEO_CATEGORIES: Array<{ label: string; value: '' | VideoCategory }> = [
 
 function HomeShowcaseContent() {
   const { user } = useAuth();
-  const { liteMode } = useLiteMode();
   const router = useRouter();
   const searchParams = useSearchParams();
   const navQuery = searchParams.get('q') ?? '';
@@ -69,25 +59,6 @@ function HomeShowcaseContent() {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (liteMode) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const lenis = new Lenis({
-      duration: 1.15,
-      smoothWheel: true,
-    });
-    let rafId = 0;
-    const raf = (time: number) => {
-      lenis.raf(time);
-      rafId = requestAnimationFrame(raf);
-    };
-    rafId = requestAnimationFrame(raf);
-    return () => {
-      cancelAnimationFrame(rafId);
-      lenis.destroy();
-    };
-  }, [liteMode]);
 
   useEffect(() => {
     let active = true;
@@ -267,16 +238,9 @@ function HomeShowcaseContent() {
     }
   };
 
-  const handleOpenNovel = useCallback(
-    (slug: string) => {
-      router.push(`/series/${slug}`);
-    },
-    [router]
-  );
-
   return (
     <div className="bg-[#faf6f0] text-[#1f1a17] min-h-screen overflow-x-hidden">
-      {/* 1. Variant 1A Hero: Shinkai Sakura Veranda + Editorial Serif + 3 Floating 3D Books */}
+      {/* 1. Variant 1A Hero: Shinkai Sakura Veranda + Editorial Serif + Lightweight Hardcover Trio */}
       <section className="relative overflow-hidden border-b border-stone-900/10 bg-[#faf6f0]">
         {/* Painterly Sakura Courtyard Backdrop with smooth cream feathering on mobile & desktop */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0">
@@ -372,7 +336,7 @@ function HomeShowcaseContent() {
                     href={`/series/${activeNovel.slug}`}
                     className="font-medium text-stone-600 underline-offset-4 hover:text-[#1f1a17] hover:underline"
                   >
-                    Open Series &amp; 3D Inspector →
+                    Open Series &amp; Chapters →
                   </Link>
                 </div>
               </>
@@ -390,34 +354,79 @@ function HomeShowcaseContent() {
             )}
           </div>
 
-          {/* Right Stage: 3 Floating Hardcover Books over White Marble Plinth */}
-          <div className="relative h-[320px] sm:h-[440px] lg:h-[500px] w-full min-w-0 overflow-hidden">
-            {liteMode ? (
-              <div className="flex h-full items-center justify-center gap-3 px-4">
-                {novels.slice(0, 3).map((n, idx) => (
+          {/* Right Stage: Lightweight Hardcover Trio Showcase */}
+          <div className="relative flex h-[280px] sm:h-[380px] lg:h-[440px] w-full min-w-0 flex-col items-center justify-center px-2">
+            {loading ? (
+              <div className="flex items-end justify-center gap-4">
+                <div className="hidden sm:block h-44 w-32 animate-pulse rounded-r-xl bg-stone-200/70" />
+                <div className="h-56 w-40 sm:h-72 sm:w-48 animate-pulse rounded-r-xl bg-stone-300/80 shadow-xl" />
+                <div className="hidden sm:block h-44 w-32 animate-pulse rounded-r-xl bg-stone-200/70" />
+              </div>
+            ) : novels.length > 0 && activeNovel ? (
+              <div className="relative flex flex-col items-center">
+                <div className="relative flex items-end justify-center gap-3 sm:gap-5">
+                  {novels.length > 1 && (() => {
+                    const prevIdx = (safeIdx - 1 + novels.length) % novels.length;
+                    const prevNovel = novels[prevIdx];
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setActiveIndex(prevIdx)}
+                        aria-label={`Select ${prevNovel.title}`}
+                        className="group relative hidden sm:block h-48 w-32 lg:h-56 lg:w-38 -rotate-3 overflow-hidden rounded-r-xl rounded-l-xs border border-stone-900/15 bg-stone-900 shadow-lg transition-all duration-300 hover:-translate-y-1.5 hover:rotate-0 cursor-pointer"
+                      >
+                        <img
+                          src={prevNovel.coverImageUrl || '/covers/crimson-moon-academy.jpg'}
+                          alt={prevNovel.title}
+                          className="h-full w-full object-cover opacity-90 group-hover:opacity-100"
+                        />
+                        <div className="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/45 to-transparent" />
+                      </button>
+                    );
+                  })()}
+
                   <Link
-                    key={n._id}
-                    href={`/series/${n.slug}`}
-                    className={`overflow-hidden rounded-r-lg shadow-xl transition-transform hover:-translate-y-1 ${
-                      idx === 1 ? 'h-64 w-44 z-10' : 'h-52 w-36'
-                    }`}
+                    href={`/series/${activeNovel.slug}`}
+                    className="group relative z-10 block h-60 w-42 sm:h-76 sm:w-52 lg:h-84 lg:w-56 overflow-hidden rounded-r-xl rounded-l-xs border border-stone-900/20 bg-stone-900 shadow-[0_22px_45px_-12px_rgba(31,26,23,0.45)] transition-transform duration-300 hover:-translate-y-2"
                   >
                     <img
-                      src={n.coverImageUrl || '/covers/crimson-moon-academy.jpg'}
-                      alt={n.title}
-                      className="h-full w-full object-cover"
+                      src={activeNovel.coverImageUrl || '/covers/crimson-moon-academy.jpg'}
+                      alt={activeNovel.title}
+                      loading="eager"
+                      decoding="async"
+                      className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                     />
+                    <div className="pointer-events-none absolute inset-y-0 left-0 w-3 bg-gradient-to-r from-black/50 via-black/20 to-transparent" />
                   </Link>
-                ))}
+
+                  {novels.length > 2 && (() => {
+                    const nextIdx = (safeIdx + 1) % novels.length;
+                    const nextNovel = novels[nextIdx];
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setActiveIndex(nextIdx)}
+                        aria-label={`Select ${nextNovel.title}`}
+                        className="group relative hidden sm:block h-48 w-32 lg:h-56 lg:w-38 rotate-3 overflow-hidden rounded-r-xl rounded-l-xs border border-stone-900/15 bg-stone-900 shadow-lg transition-all duration-300 hover:-translate-y-1.5 hover:rotate-0 cursor-pointer"
+                      >
+                        <img
+                          src={nextNovel.coverImageUrl || '/covers/crimson-moon-academy.jpg'}
+                          alt={nextNovel.title}
+                          className="h-full w-full object-cover opacity-90 group-hover:opacity-100"
+                        />
+                        <div className="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/45 to-transparent" />
+                      </button>
+                    );
+                  })()}
+                </div>
+
+                {/* Minimal cream marble shelf highlight */}
+                <div
+                  aria-hidden="true"
+                  className="mt-3 h-3 w-56 sm:w-80 lg:w-96 rounded-full bg-gradient-to-r from-transparent via-[#e8dfd0] to-transparent shadow-sm border border-stone-900/10"
+                />
               </div>
-            ) : (
-              <HeroStageCanvas
-                novels={novels}
-                activeIndex={safeIdx}
-                onSelectNovel={setActiveIndex}
-                onOpenNovel={handleOpenNovel}
-              />
-            )}
+            ) : null}
           </div>
         </div>
       </section>

@@ -7,23 +7,12 @@ import {
   CheckCircle2,
   Clock,
   Play,
-  Rotate3d,
-  X,
 } from 'lucide-react';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { api } from '@/lib/api';
 import type { ChapterSummary, ExplanationVideo, Novel, ReadingProgress } from '@/types/story';
-
-const InspectableVolumeCanvas = dynamic(
-  () =>
-    import('@/components/three/InspectableVolumeCanvas').then(
-      (m) => m.InspectableVolumeCanvas
-    ),
-  { ssr: false }
-);
 
 export function SeriesDetailView({ slug }: { slug: string }) {
   const { user } = useAuth();
@@ -33,10 +22,6 @@ export function SeriesDetailView({ slug }: { slug: string }) {
   const [progress, setProgress] = useState<ReadingProgress | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [inspectOpen, setInspectOpen] = useState(false);
-
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const dialogTitleId = useId();
 
   useEffect(() => {
     let active = true;
@@ -75,16 +60,6 @@ export function SeriesDetailView({ slug }: { slug: string }) {
       .then((res) => setProgress(res.progress))
       .catch(() => undefined);
   }, [user, novel]);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (inspectOpen && !dialog.open) {
-      dialog.showModal();
-    } else if (!inspectOpen && dialog.open) {
-      dialog.close();
-    }
-  }, [inspectOpen]);
 
   if (loading) {
     return (
@@ -144,15 +119,6 @@ export function SeriesDetailView({ slug }: { slug: string }) {
                 </div>
               )}
             </div>
-
-            <button
-              type="button"
-              onClick={() => setInspectOpen(true)}
-              className="flex w-full items-center justify-center gap-2 rounded-full border border-stone-900/20 bg-[#faf6f0] py-2.5 text-xs font-semibold text-[#1f1a17] hover:border-stone-900/50 transition-colors cursor-pointer"
-            >
-              <Rotate3d className="h-4 w-4 text-[#b45309]" />
-              Inspect 3D Volume
-            </button>
           </div>
 
           <div className="flex flex-col justify-between min-w-0">
@@ -330,37 +296,6 @@ export function SeriesDetailView({ slug }: { slug: string }) {
           </aside>
         </div>
       </div>
-
-      {/* On-Demand 3D Model Inspection Modal */}
-      <dialog
-        ref={dialogRef}
-        aria-labelledby={dialogTitleId}
-        onClose={() => setInspectOpen(false)}
-        onCancel={(e) => {
-          e.preventDefault();
-          setInspectOpen(false);
-        }}
-        className="m-auto w-[min(94vw,760px)] rounded-2xl border border-stone-900/15 bg-[#faf6f0] p-0 text-[#1f1a17] shadow-2xl overflow-hidden"
-      >
-        <div className="flex items-center justify-between border-b border-stone-900/10 px-5 py-3.5 bg-white">
-          <h1 id={dialogTitleId} className="font-display text-sm font-bold">
-            3D Volume Inspector — {novel.title}
-          </h1>
-          <button
-            type="button"
-            autoFocus
-            onClick={() => setInspectOpen(false)}
-            aria-label="Close 3D inspector"
-            className="rounded-full p-1.5 text-stone-500 hover:bg-stone-100 hover:text-[#1f1a17] cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="h-[440px] w-full bg-gradient-to-b from-[#fffaf2] via-[#faf6f0] to-[#f2ebe1]">
-          {inspectOpen && <InspectableVolumeCanvas novel={novel} />}
-        </div>
-      </dialog>
     </div>
   );
 }

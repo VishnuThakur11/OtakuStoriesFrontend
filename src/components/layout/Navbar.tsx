@@ -9,18 +9,14 @@ import {
   Upload,
   Users,
   X,
-  Zap,
-  ZapOff,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useAuth } from '@/components/providers/AuthProvider';
-import { useLiteMode } from '@/components/providers/LiteModeProvider';
 
 export function Navbar() {
   const { user, loading, logout } = useAuth();
-  const { liteMode, toggleLiteMode } = useLiteMode();
   const pathname = usePathname();
   const router = useRouter();
   const [navSearch, setNavSearch] = useState('');
@@ -107,7 +103,7 @@ export function Navbar() {
           )}
         </nav>
 
-        {/* Right: Pill Search + Lite Toggle + Vault / Mobile Drawer Button */}
+        {/* Right: Pill Search + Vault / Mobile Drawer Button */}
         <div className="flex items-center gap-2 sm:gap-3">
           <form onSubmit={handleSearchSubmit} className="relative hidden lg:block w-52">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-stone-400" />
@@ -120,21 +116,6 @@ export function Navbar() {
               className="w-full rounded-full border border-stone-900/15 bg-white/80 pl-8 pr-3 py-1.5 text-xs text-[#1f1a17] placeholder:text-stone-400 outline-none focus:border-stone-900/40"
             />
           </form>
-
-          <button
-            type="button"
-            onClick={toggleLiteMode}
-            aria-pressed={liteMode}
-            title={liteMode ? 'Lite Mode ON (low battery / fast 2D)' : 'Switch to Lite Mode'}
-            className={`hidden sm:inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
-              liteMode
-                ? 'border-emerald-500/40 bg-emerald-50 text-emerald-700'
-                : 'border-stone-900/15 bg-white/75 text-stone-700 hover:border-stone-900/40'
-            }`}
-          >
-            {liteMode ? <Zap className="h-3 w-3" /> : <ZapOff className="h-3 w-3" />}
-            <span>{liteMode ? 'Lite' : '3D'}</span>
-          </button>
 
           {!loading && (
             <>
@@ -229,17 +210,13 @@ export function Navbar() {
             >
               Novels &amp; Manga
             </Link>
-            <button
-              type="button"
-              onClick={() => {
-                toggleLiteMode();
-                setMobileOpen(false);
-              }}
-              className="flex items-center justify-between rounded-xl border border-stone-900/10 bg-white px-3 py-2.5 text-[#1f1a17] cursor-pointer"
+            <Link
+              href="/series/crescent-moon-ink-academy"
+              onClick={() => setMobileOpen(false)}
+              className="rounded-xl border border-stone-900/10 bg-white px-3 py-2.5 text-[#1f1a17]"
             >
-              <span>Performance</span>
-              <span className="font-bold text-[#9a3412]">{liteMode ? 'Lite' : '3D'}</span>
-            </button>
+              Featured
+            </Link>
           </nav>
 
           {user?.role === 'admin' && (

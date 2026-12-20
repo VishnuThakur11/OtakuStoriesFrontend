@@ -7,36 +7,23 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns2,
-  Eye,
-  EyeOff,
   List,
   ScrollText,
   Settings2,
-  Sparkles,
   Trash2,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SafeHtmlBlock } from '@/components/book/SafeHtmlBlock';
 import { useAuth } from '@/components/providers/AuthProvider';
-import type { AmbientLightingPreset } from '@/components/three/SpatialReaderCanvas';
 import { api } from '@/lib/api';
 import { paginateChapterHtml } from '@/lib/sanitize';
 import type { Chapter, ChapterSummary, Novel, ReadingProgress } from '@/types/story';
 
-const SpatialReaderCanvas = dynamic(
-  () =>
-    import('@/components/three/SpatialReaderCanvas').then((m) => m.SpatialReaderCanvas),
-  { ssr: false }
-);
-
 type ReaderTheme = 'paper' | 'white' | 'sepia' | 'night';
-type ReaderMode = '3d-curve' | 'flat' | 'scroll';
+type ReaderMode = 'flat' | 'scroll';
 
 const THEME_STYLES: Record<
   ReaderTheme,
@@ -96,32 +83,25 @@ export function BookReader({
   const router = useRouter();
   const { user } = useAuth();
 
-  const [mode, setMode] = useState<ReaderMode>('3d-curve');
-  const [theme, setTheme] = useState<ReaderTheme>('night');
+  const [mode, setMode] = useState<ReaderMode>('flat');
+  const [theme, setTheme] = useState<ReaderTheme>('paper');
   const [twoPageSpread, setTwoPageSpread] = useState(true);
   const [fontSize, setFontSize] = useState(18);
-  const [curvature, setCurvature] = useState(82);
-  const [lighting, setLighting] = useState<AmbientLightingPreset>('amber-dusk');
-  const [spatialHudVisible, setSpatialHudVisible] = useState(true);
-  const [audioEnabled, setAudioEnabled] = useState(false);
 
   const [currentPage, setCurrentPage] = useState(initialPage);
-  const [flipTrigger, setFlipTrigger] = useState<{ dir: 1 | -1; key: number } | null>(null);
   const [showToc, setShowToc] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [progress, setProgress] = useState<ReadingProgress | null>(null);
   const [bookmarkFeedback, setBookmarkFeedback] = useState('');
 
-  const audioCtxRef = useRef<AudioContext | null>(null);
-
   useEffect(() => {
     try {
       const savedTheme = localStorage.getItem('otaku_reader_theme') as ReaderTheme | null;
       const savedSize = Number(localStorage.getItem('otaku_reader_fontsize'));
-      const savedMode = localStorage.getItem('otaku_reader_mode') as ReaderMode | null;
+      const savedMode = localStorage.getItem('otaku_reader_mode') as string | null;
       if (savedTheme && THEME_STYLES[savedTheme]) setTheme(savedTheme);
       if (savedSize >= 15 && savedSize <= 24) setFontSize(savedSize);
-      if (savedMode === '3d-curve' || savedMode === 'flat' || savedMode === 'scroll') {
+      if (savedMode === 'flat' || savedMode === 'scroll') {
         setMode(savedMode);
       }
     } catch {
@@ -138,49 +118,6 @@ export function BookReader({
       // Ignore storage failures
     }
   }, [theme, fontSize, mode]);
-
-  // Ambient Web Audio score toggle (soft atmospheric harmonic pad, zero external files)
-  useEffect(() => {
-    if (!audioEnabled) {
-      if (audioCtxRef.current) {
-        void audioCtxRef.current.close();
-        audioCtxRef.current = null;
-      }
-      return;
-    }
-
-    try {
-      const ctx = new window.AudioContext();
-      audioCtxRef.current = ctx;
-
-      const masterGain = ctx.createGain();
-      masterGain.gain.setValueAtTime(0.001, ctx.currentTime);
-      masterGain.gain.exponentialRampToValueAtTime(0.045, ctx.currentTime + 1.4);
-      masterGain.connect(ctx.destination);
-
-      const freqs = [146.83, 220.0, 261.63]; // D3 - A3 - C4 calm ambient chord
-      freqs.forEach((f, idx) => {
-        const osc = ctx.createOscillator();
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.value = 480;
-        osc.type = idx === 0 ? 'sine' : 'triangle';
-        osc.frequency.value = f;
-        osc.connect(filter);
-        filter.connect(masterGain);
-        osc.start();
-      });
-    } catch {
-      setAudioEnabled(false);
-    }
-
-    return () => {
-      if (audioCtxRef.current) {
-        void audioCtxRef.current.close();
-        audioCtxRef.current = null;
-      }
-    };
-  }, [audioEnabled]);
 
   const composedHtml = useMemo(() => {
     const startPlates = (chapter.illustrations ?? [])
@@ -239,12 +176,11 @@ export function BookReader({
     return () => clearTimeout(timer);
   }, [user, novel._id, chapter.chapterNumber, clampedPage, readingPercent]);
 
-  const isSpreadActive = mode === '3d-curve' || (mode === 'flat' && twoPageSpread);
+  const isSpreadActive = mode === 'flat' && twoPageSpread;
   const stepAmount = isSpreadActive ? 2 : 1;
 
   const goPrevPage = useCallback(() => {
     if (clampedPage > 1) {
-      setFlipTrigger({ dir: -1, key: Date.now() });
       setCurrentPage(Math.max(1, clampedPage - stepAmount));
     } else if (prevChapterNumber) {
       router.push(`/novels/${novel.slug}/read/${prevChapterNumber}`);
@@ -253,7 +189,6 @@ export function BookReader({
 
   const goNextPage = useCallback(() => {
     if (clampedPage + (isSpreadActive ? 1 : 0) < totalPages) {
-      setFlipTrigger({ dir: 1, key: Date.now() });
       setCurrentPage(Math.min(totalPages, clampedPage + stepAmount));
     } else if (nextChapterNumber) {
       router.push(`/novels/${novel.slug}/read/${nextChapterNumber}`);
@@ -317,17 +252,9 @@ export function BookReader({
   const rightPageIndex = isSpreadActive ? leftPageIndex + 1 : -1;
 
   const styles = THEME_STYLES[theme];
-  const characters =
-    novel.characters && novel.characters.length > 0
-      ? novel.characters
-      : [{ name: novel.authorName, role: 'Author' }];
 
   return (
-    <div
-      className={`min-h-screen flex flex-col transition-colors duration-200 ${
-        mode === '3d-curve' ? 'bg-[#090b10] text-[#f1f5f9]' : styles.outer
-      }`}
-    >
+    <div className={`min-h-screen flex flex-col transition-colors duration-200 ${styles.outer}`}>
       {/* Thin Progress Line */}
       <div className="fixed inset-x-0 top-0 z-40 h-0.5 bg-white/10">
         <div
@@ -341,11 +268,11 @@ export function BookReader({
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4">
           <div className="flex items-center gap-3 min-w-0">
             <Link
-              href={`/novels/${novel.slug}`}
+              href={`/series/${novel.slug}`}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#06b6d4]/30 px-2.5 py-1 text-xs font-medium text-[#67e8f9] hover:bg-[#06b6d4]/15"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">3D Volume</span>
+              <span className="hidden sm:inline">Series</span>
             </Link>
             <div className="truncate">
               <p className="truncate font-display text-base font-semibold leading-tight gold-text-gradient">
@@ -363,20 +290,6 @@ export function BookReader({
                 {bookmarkFeedback}
               </span>
             )}
-
-            <button
-              type="button"
-              onClick={() => setAudioEnabled((prev) => !prev)}
-              aria-label={audioEnabled ? 'Mute ambient score' : 'Play ambient score'}
-              title={audioEnabled ? 'Mute ambient score' : 'Play ambient score'}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#cbd5e1] hover:bg-white/10 cursor-pointer"
-            >
-              {audioEnabled ? (
-                <Volume2 className="h-3.5 w-3.5 text-[#67e8f9]" />
-              ) : (
-                <VolumeX className="h-3.5 w-3.5" />
-              )}
-            </button>
 
             <button
               type="button"
@@ -398,22 +311,20 @@ export function BookReader({
               <span className="hidden sm:inline">Chapters</span>
             </button>
 
-            {mode !== '3d-curve' && (
-              <button
-                type="button"
-                onClick={() => setShowSettings((prev) => !prev)}
-                aria-label="Paper & typography settings"
-                className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#cbd5e1] hover:bg-white/10 cursor-pointer"
-              >
-                <Settings2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Paper</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setShowSettings((prev) => !prev)}
+              aria-label="Paper & typography settings"
+              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#cbd5e1] hover:bg-white/10 cursor-pointer"
+            >
+              <Settings2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Paper</span>
+            </button>
           </div>
         </div>
 
-        {/* Paper & Typography Settings Bar for Flat / Scroll modes */}
-        {showSettings && mode !== '3d-curve' && (
+        {/* Paper & Typography Settings Bar */}
+        {showSettings && (
           <div className="border-t border-[#06b6d4]/20 bg-[#121624] px-4 py-3">
             <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 text-xs">
               <div className="flex items-center gap-2">
@@ -473,177 +384,8 @@ export function BookReader({
 
       {/* Main Reading Stage */}
       <div className="relative flex-1 flex flex-col">
-        {mode === '3d-curve' ? (
-          <div className="relative flex-1 min-h-[calc(100vh-8.5rem)] overflow-hidden">
-            <div className="absolute inset-0">
-              <SpatialReaderCanvas
-                novelTitle={novel.title}
-                chapterNumber={chapter.chapterNumber}
-                chapterTitle={chapter.title}
-                leftHtml={pages[leftPageIndex] ?? ''}
-                rightHtml={
-                  rightPageIndex >= 0 && rightPageIndex < totalPages
-                    ? pages[rightPageIndex]
-                    : null
-                }
-                leftPageNum={leftPageIndex + 1}
-                rightPageNum={
-                  rightPageIndex >= 0 && rightPageIndex < totalPages
-                    ? rightPageIndex + 1
-                    : null
-                }
-                totalPages={totalPages}
-                curvature={curvature}
-                lighting={lighting}
-                flipTrigger={flipTrigger}
-                onPrevPage={goPrevPage}
-                onNextPage={goNextPage}
-              />
-            </div>
-
-            {/* Spatial Left & Right HUD Panels */}
-            {spatialHudVisible && (
-              <div className="relative z-10 mx-auto flex h-full max-w-7xl items-center justify-between px-4 py-6 pointer-events-none">
-                {/* Left Spatial Controls HUD */}
-                <aside className="hidden xl:flex pointer-events-auto spatial-glass w-64 flex-col gap-4 rounded-2xl p-4">
-                  <div>
-                    <p className="font-display text-lg font-semibold gold-text-gradient leading-snug">
-                      {novel.title}
-                    </p>
-                    <p className="text-[11px] text-[#94a3b8]">
-                      Ch. {chapter.chapterNumber} · {chapter.title}
-                    </p>
-                  </div>
-
-                  <div className="space-y-2 border-t border-[#06b6d4]/20 pt-3">
-                    <label
-                      htmlFor="curvature-slider"
-                      className="flex items-center justify-between text-[11px] font-medium text-[#cbd5e1]"
-                    >
-                      <span>3D Curvature Level</span>
-                      <span className="tabular-nums text-[#67e8f9]">{curvature}%</span>
-                    </label>
-                    <input
-                      id="curvature-slider"
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={curvature}
-                      onChange={(e) => setCurvature(Number(e.target.value))}
-                      className="w-full accent-[#06b6d4] cursor-pointer"
-                    />
-                  </div>
-
-                  <div className="space-y-1.5 border-t border-[#06b6d4]/20 pt-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#94a3b8]">
-                      Ambient Lighting
-                    </p>
-                    {(
-                      [
-                        { id: 'amber-dusk', label: 'Amber Dusk' },
-                        { id: 'moonlit-indigo', label: 'Moonlit Indigo' },
-                        { id: 'vellum-glow', label: 'Vellum Warm' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setLighting(opt.id)}
-                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-colors ${
-                          lighting === opt.id
-                            ? 'bg-[#06b6d4]/20 text-[#67e8f9] border border-[#06b6d4]/40'
-                            : 'text-[#cbd5e1] hover:bg-white/5'
-                        }`}
-                      >
-                        <span>{opt.label}</span>
-                        {lighting === opt.id && <Sparkles className="h-3 w-3" />}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="border-t border-[#06b6d4]/20 pt-3">
-                    <button
-                      type="button"
-                      onClick={() => setAudioEnabled((prev) => !prev)}
-                      className={`flex w-full items-center justify-between rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer ${
-                        audioEnabled
-                          ? 'border-[#06b6d4] bg-[#06b6d4]/15 text-[#67e8f9]'
-                          : 'border-white/15 text-[#cbd5e1]'
-                      }`}
-                    >
-                      <span>Immersive Audio</span>
-                      <span>{audioEnabled ? 'Active' : 'Muted'}</span>
-                    </button>
-                  </div>
-                </aside>
-
-                <div className="flex-1" />
-
-                {/* Right Characters & Quick Chapters HUD */}
-                <aside className="hidden xl:flex pointer-events-auto spatial-glass w-64 flex-col gap-4 rounded-2xl p-4 max-h-[70vh]">
-                  <div className="flex items-center gap-3">
-                    {novel.coverImageUrl && (
-                      <img
-                        src={novel.coverImageUrl}
-                        alt={novel.title}
-                        className="h-14 w-10 rounded object-cover border border-[#06b6d4]/30 shrink-0"
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate font-display text-sm font-semibold text-[#f1f5f9]">
-                        {novel.title}
-                      </p>
-                      <p className="text-[11px] text-[#67e8f9]">
-                        Ch. {chapter.chapterNumber} / {toc.length}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="border-t border-[#06b6d4]/20 pt-3">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#94a3b8]">
-                      Cast
-                    </p>
-                    <div className="mt-2 flex gap-2.5">
-                      {characters.slice(0, 3).map((char, idx) => (
-                        <div key={idx} className="flex flex-col items-center w-14 text-center">
-                          <span className="flex h-9 w-9 items-center justify-center rounded-full border border-[#06b6d4] bg-[#181d2f] text-xs font-bold text-[#67e8f9]">
-                            {char.name.slice(0, 1).toUpperCase()}
-                          </span>
-                          <span className="mt-1 truncate w-full text-[10px] text-[#cbd5e1]">
-                            {char.name.split(' ')[0]}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="border-t border-[#06b6d4]/20 pt-3 overflow-y-auto">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-[#94a3b8] mb-2">
-                      Chapters
-                    </p>
-                    <ul className="space-y-1">
-                      {toc.map((item) => (
-                        <li key={item._id}>
-                          <Link
-                            href={`/novels/${novel.slug}/read/${item.chapterNumber}`}
-                            className={`block truncate rounded-lg px-2.5 py-1.5 text-xs ${
-                              item.chapterNumber === chapter.chapterNumber
-                                ? 'bg-[#06b6d4]/20 text-[#67e8f9] font-semibold border border-[#06b6d4]/40'
-                                : 'text-[#cbd5e1] hover:bg-white/5'
-                            }`}
-                          >
-                            Ch. {item.chapterNumber} — {item.title}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </aside>
-              </div>
-            )}
-          </div>
-        ) : mode === 'flat' ? (
-          /* Flat Classic 2D Book Mode */
+        {mode === 'flat' ? (
+          /* Fast 2D Book Spread Mode */
           <div className="mx-auto w-full max-w-6xl px-3 py-6 sm:px-6 sm:py-8 flex-1 flex flex-col items-center justify-center">
             <div
               key={`${chapter._id}-${leftPageIndex}-${twoPageSpread}`}
@@ -829,18 +571,6 @@ export function BookReader({
               >
                 <button
                   type="button"
-                  onClick={() => setMode('3d-curve')}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors cursor-pointer ${
-                    mode === '3d-curve'
-                      ? 'gold-button-gradient'
-                      : 'text-[#94a3b8] hover:text-white'
-                  }`}
-                >
-                  <Sparkles className="h-3 w-3" />
-                  3D Curve
-                </button>
-                <button
-                  type="button"
                   onClick={() => setMode('flat')}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition-colors cursor-pointer ${
                     mode === 'flat'
@@ -849,7 +579,7 @@ export function BookReader({
                   }`}
                 >
                   <BookOpen className="h-3 w-3" />
-                  Flat
+                  Book
                 </button>
                 <button
                   type="button"
@@ -864,22 +594,6 @@ export function BookReader({
                   Scroll
                 </button>
               </div>
-
-              {/* Spatial HUD Toggle */}
-              {mode === '3d-curve' && (
-                <button
-                  type="button"
-                  onClick={() => setSpatialHudVisible((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#06b6d4]/40 bg-[#06b6d4]/12 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#67e8f9] hover:bg-[#06b6d4]/20 cursor-pointer"
-                >
-                  {spatialHudVisible ? (
-                    <EyeOff className="h-3.5 w-3.5" />
-                  ) : (
-                    <Eye className="h-3.5 w-3.5" />
-                  )}
-                  Spatial HUD
-                </button>
-              )}
             </div>
           </div>
         </div>
