@@ -28,11 +28,14 @@ export function VideoPlayer({
       : source.embedUrl.replace('autoplay=1', 'autoplay=0');
 
     return (
-      <div className="relative aspect-video w-full overflow-hidden bg-black">
+      <div className="relative w-full overflow-hidden bg-black pt-[56.25%]">
         <iframe
           key={src}
           src={src}
           title={title}
+          width="100%"
+          height="100%"
+          style={{ width: '100%', height: '100%' }}
           className="absolute inset-0 block h-full w-full border-0"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           referrerPolicy="strict-origin-when-cross-origin"
@@ -49,11 +52,14 @@ export function VideoPlayer({
 
     return (
       <div className="w-full overflow-hidden bg-black">
-        <div className="relative aspect-video w-full overflow-hidden bg-black">
+        <div className="relative w-full overflow-hidden bg-black pt-[56.25%]">
           <iframe
             key={src}
             src={src}
             title={title}
+            width="100%"
+            height="100%"
+            style={{ width: '100%', height: '100%' }}
             className="absolute inset-0 block h-full w-full border-0"
             allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
             allowFullScreen
@@ -76,7 +82,7 @@ export function VideoPlayer({
   }
 
   return (
-    <div className="relative aspect-video w-full overflow-hidden bg-black">
+    <div className="relative w-full overflow-hidden bg-black pt-[56.25%]">
       <video
         key={source.mediaUrl}
         src={source.mediaUrl}

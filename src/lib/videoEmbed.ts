@@ -75,7 +75,7 @@ export function parseVideoSource(rawUrl: string): ParsedVideoSource {
       return {
         kind: 'youtube',
         videoId,
-        embedUrl: `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0`,
+        embedUrl: `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0&playsinline=1`,
         defaultThumbnail: `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
         externalUrl: url.toString(),
       };
