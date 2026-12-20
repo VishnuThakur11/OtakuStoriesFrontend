@@ -154,19 +154,20 @@ function UploadPortalContent() {
         targetSlug = created.novel.slug;
       }
 
-      if (chapterTitle.trim()) {
+      if (chapterTitle.trim() || novelText.trim() || comicPages.length > 0) {
+        const effectiveTitle = chapterTitle.trim() || 'Chapter 1';
         const htmlContent =
           activeFormat === 'comic'
-            ? `<p>${chapterTitle.trim()} — Illustrated Comic Chapter (${comicPages.length} pages).</p>`
+            ? `<p>${effectiveTitle} — Illustrated Comic Chapter (${comicPages.length} pages).</p>`
             : novelText
                 .split(/\n{2,}/)
                 .map((p) => p.trim())
                 .filter(Boolean)
                 .map((p) => `<p>${p.replace(/\n/g, '<br/>')}</p>`)
-                .join('\n') || `<p>${chapterTitle.trim()}</p>`;
+                .join('\n') || `<p>${effectiveTitle}</p>`;
 
         await api.chapters.create(targetId, {
-          title: chapterTitle.trim(),
+          title: effectiveTitle,
           content: htmlContent,
           comicPages: activeFormat === 'comic' ? comicPages.map((p) => p.url) : [],
           status,

@@ -402,7 +402,7 @@ export default function AdminNovelStudioPage() {
                 initialTitle={activeChapter?.title ?? ''}
                 initialContent={activeChapter?.content ?? '<p>Begin writing your chapter...</p>'}
                 initialIllustrations={activeChapter?.illustrations ?? []}
-                initialStatus={activeChapter?.status ?? 'draft'}
+                initialStatus={activeChapter?.status ?? 'published'}
                 saving={savingChapter}
                 onSave={handleSaveChapter}
               />
