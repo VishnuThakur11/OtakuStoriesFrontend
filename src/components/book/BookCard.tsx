@@ -1,5 +1,6 @@
 import { ArrowUpRight, BookOpen } from 'lucide-react';
 import Link from 'next/link';
+import { optimizeImageUrl } from '@/lib/api';
 import type { Novel } from '@/types/story';
 
 interface BookCardProps {
@@ -21,9 +22,10 @@ export function BookCard({ novel, resumeChapter, progressPercent }: BookCardProp
         <div className="relative h-full w-full overflow-hidden rounded-r-xl rounded-l-[3px] border border-[var(--border-subtle)] bg-gradient-to-br from-[#f6efe4] via-[#ede3d4] to-[#e4d7c3] book-cover-shadow">
           {novel.coverImageUrl ? (
             <img
-              src={novel.coverImageUrl}
+              src={optimizeImageUrl(novel.coverImageUrl, 480)}
               alt={`Cover of ${novel.title}`}
               loading="lazy"
+              decoding="async"
               width={400}
               height={600}
               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"

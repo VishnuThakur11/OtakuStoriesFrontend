@@ -115,13 +115,18 @@ export function ComicReader({
       setTimeout(() => setBookmarkMsg(''), 2000);
       return;
     }
-    await api.progress.addBookmark(novel._id, {
-      chapterNumber: chapter.chapterNumber,
-      pageNumber: pageIndex + 1,
-      label: `Ch. ${chapter.chapterNumber} · Page ${pageIndex + 1}`,
-    });
-    setBookmarkMsg('Bookmarked');
-    setTimeout(() => setBookmarkMsg(''), 2000);
+    try {
+      await api.progress.addBookmark(novel._id, {
+        chapterNumber: chapter.chapterNumber,
+        pageNumber: pageIndex + 1,
+        label: `Ch. ${chapter.chapterNumber} · Page ${pageIndex + 1}`,
+      });
+      setBookmarkMsg('Bookmarked');
+    } catch (err) {
+      setBookmarkMsg(err instanceof Error ? err.message : 'Unable to save bookmark');
+    } finally {
+      setTimeout(() => setBookmarkMsg(''), 2500);
+    }
   };
 
   return (

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, hasStoredToken } from '@/lib/api';
 import type { AuthUser } from '@/types/story';
 
 interface AuthContextValue {
@@ -19,6 +19,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const refreshUser = useCallback(async () => {
+    if (!hasStoredToken()) {
+      setUser(null);
+      setLoading(false);
+      return;
+    }
+
     try {
       const data = await api.auth.me();
       setUser(data.user);

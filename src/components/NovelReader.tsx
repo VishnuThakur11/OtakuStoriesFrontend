@@ -113,24 +113,27 @@ export function NovelReader({
   }, [user, novel._id, chapter.chapterNumber]);
 
   const composedHtml = useMemo(() => {
+    const escapeHtml = (s: string) =>
+      s
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const renderPlate = (ill: { imageUrl: string; caption?: string }) => {
+      const alt = escapeHtml(ill.caption || chapter.title);
+      const caption = ill.caption ? `<figcaption>${escapeHtml(ill.caption)}</figcaption>` : '';
+      return `<figure><img src="${escapeHtml(ill.imageUrl)}" alt="${alt}" />${caption}</figure>`;
+    };
+
     const startPlates = (chapter.illustrations ?? [])
       .filter((ill) => ill.placement === 'chapter-start')
-      .map(
-        (ill) =>
-          `<figure><img src="${ill.imageUrl}" alt="${ill.caption || chapter.title}" />${
-            ill.caption ? `<figcaption>${ill.caption}</figcaption>` : ''
-          }</figure>`
-      )
+      .map(renderPlate)
       .join('');
 
     const endPlates = (chapter.illustrations ?? [])
       .filter((ill) => ill.placement === 'chapter-end')
-      .map(
-        (ill) =>
-          `<figure><img src="${ill.imageUrl}" alt="${ill.caption || chapter.title}" />${
-            ill.caption ? `<figcaption>${ill.caption}</figcaption>` : ''
-          }</figure>`
-      )
+      .map(renderPlate)
       .join('');
 
     return `${startPlates}${chapter.content}${endPlates}`;
@@ -142,13 +145,18 @@ export function NovelReader({
       setTimeout(() => setBookmarkMsg(''), 2000);
       return;
     }
-    await api.progress.addBookmark(novel._id, {
-      chapterNumber: chapter.chapterNumber,
-      pageNumber: 1,
-      label: `Ch. ${chapter.chapterNumber}: ${chapter.title}`,
-    });
-    setBookmarkMsg('Chapter bookmarked');
-    setTimeout(() => setBookmarkMsg(''), 2000);
+    try {
+      await api.progress.addBookmark(novel._id, {
+        chapterNumber: chapter.chapterNumber,
+        pageNumber: 1,
+        label: `Ch. ${chapter.chapterNumber}: ${chapter.title}`,
+      });
+      setBookmarkMsg('Chapter bookmarked');
+    } catch (err) {
+      setBookmarkMsg(err instanceof Error ? err.message : 'Unable to save bookmark');
+    } finally {
+      setTimeout(() => setBookmarkMsg(''), 2500);
+    }
   };
 
   const st = SURFACE_STYLES[surface];

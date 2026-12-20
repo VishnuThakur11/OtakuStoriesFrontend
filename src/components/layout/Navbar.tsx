@@ -72,7 +72,7 @@ export function Navbar() {
           <Link href="/#novels-manga" className="transition-colors hover:text-[#1f1a17]">
             Novels &amp; Manga
           </Link>
-          <Link href="/series/crescent-moon-ink-academy" className="transition-colors hover:text-[#1f1a17]">
+          <Link href="/#featured" className="transition-colors hover:text-[#1f1a17]">
             Featured
           </Link>
 
@@ -211,7 +211,7 @@ export function Navbar() {
               Novels &amp; Manga
             </Link>
             <Link
-              href="/series/crescent-moon-ink-academy"
+              href="/#featured"
               onClick={() => setMobileOpen(false)}
               className="rounded-xl border border-stone-900/10 bg-white px-3 py-2.5 text-[#1f1a17]"
             >

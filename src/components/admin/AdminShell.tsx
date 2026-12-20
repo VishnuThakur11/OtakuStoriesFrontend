@@ -39,10 +39,13 @@ export function AdminShell({ title, subtitle, actions, children }: AdminShellPro
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (!loading && (!user || user.role !== 'admin')) {
-      router.replace('/login');
+    if (loading) return;
+    if (!user) {
+      router.replace(`/login?redirect=${encodeURIComponent(pathname || '/admin')}`);
+    } else if (user.role !== 'admin') {
+      router.replace('/');
     }
-  }, [loading, user, router]);
+  }, [loading, user, pathname, router]);
 
   if (loading || !user || user.role !== 'admin') {
     return (

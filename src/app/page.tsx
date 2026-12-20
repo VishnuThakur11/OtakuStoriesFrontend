@@ -22,7 +22,7 @@ import {
 import { BookCard } from '@/components/book/BookCard';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { PlaylistSelectorModal } from '@/components/video/PlaylistSelectorModal';
-import { api } from '@/lib/api';
+import { api, optimizeImageUrl } from '@/lib/api';
 import type {
   ExplanationVideo,
   Novel,
@@ -30,6 +30,9 @@ import type {
   SeriesFormat,
   VideoCategory,
 } from '@/types/story';
+
+const HOME_SNAPSHOT_KEY = 'otaku_home_snapshot_v1';
+const SNAPSHOT_TTL_MS = 10 * 60 * 1000;
 
 const VIDEO_CATEGORIES: Array<{ label: string; value: '' | VideoCategory }> = [
   { label: 'All Videos', value: '' },
@@ -57,23 +60,88 @@ function HomeShowcaseContent() {
     title: string;
     videos: ExplanationVideo[];
   } | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [novelsLoading, setNovelsLoading] = useState(true);
+  const [videosLoading, setVideosLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    Promise.all([api.novels.listPublished(), api.videos.listPublished()])
-      .then(([novelRes, videoRes]) => {
+    let hasCachedSnapshot = false;
+
+    try {
+      const raw = window.localStorage.getItem(HOME_SNAPSHOT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          ts: number;
+          novels?: Novel[];
+          videos?: ExplanationVideo[];
+        };
+        if (Date.now() - parsed.ts < SNAPSHOT_TTL_MS) {
+          if (Array.isArray(parsed.novels) && parsed.novels.length > 0) {
+            setNovels(parsed.novels);
+            setNovelsLoading(false);
+            hasCachedSnapshot = true;
+          }
+          if (Array.isArray(parsed.videos) && parsed.videos.length > 0) {
+            setVideos(parsed.videos);
+            setVideosLoading(false);
+            hasCachedSnapshot = true;
+          }
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    let latestNovels: Novel[] | null = null;
+    let latestVideos: ExplanationVideo[] | null = null;
+
+    const persistSnapshot = () => {
+      if (!latestNovels || !latestVideos) return;
+      try {
+        window.localStorage.setItem(
+          HOME_SNAPSHOT_KEY,
+          JSON.stringify({ ts: Date.now(), novels: latestNovels, videos: latestVideos })
+        );
+      } catch {
+        // Ignore storage quota errors
+      }
+    };
+
+    api.novels
+      .listPublished()
+      .then((res) => {
         if (!active) return;
-        setNovels(novelRes.novels);
-        setVideos(videoRes.videos);
+        latestNovels = res.novels;
+        setNovels(res.novels);
+        setError('');
+        persistSnapshot();
       })
       .catch(() => {
-        if (active) setError('Unable to connect to the archive backend.');
+        if (active && !hasCachedSnapshot) {
+          setError('Unable to connect to the archive backend.');
+        }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setNovelsLoading(false);
+      });
+
+    api.videos
+      .listPublished()
+      .then((res) => {
+        if (!active) return;
+        latestVideos = res.videos;
+        setVideos(res.videos);
+        setError('');
+        persistSnapshot();
+      })
+      .catch(() => {
+        if (active && !hasCachedSnapshot) {
+          setError('Unable to connect to the archive backend.');
+        }
+      })
+      .finally(() => {
+        if (active) setVideosLoading(false);
       });
 
     return () => {
@@ -106,16 +174,6 @@ function HomeShowcaseContent() {
     }
     return map;
   }, [progressList]);
-
-  const { novelById, novelByLowerTitle } = useMemo(() => {
-    const byId = new Map<string, Novel>();
-    const byTitle = new Map<string, Novel>();
-    for (const n of novels) {
-      byId.set(n._id, n);
-      byTitle.set(n.title.toLowerCase(), n);
-    }
-    return { novelById: byId, novelByLowerTitle: byTitle };
-  }, [novels]);
 
   const { videoByNovelId, videoByLowerSeries } = useMemo(() => {
     const byNovelId = new Map<string, ExplanationVideo>();
@@ -241,12 +299,16 @@ function HomeShowcaseContent() {
   return (
     <div className="bg-[#faf6f0] text-[#1f1a17] min-h-screen overflow-x-hidden">
       {/* 1. Variant 1A Hero: Shinkai Sakura Veranda + Editorial Serif + Lightweight Hardcover Trio */}
-      <section className="relative overflow-hidden border-b border-stone-900/10 bg-[#faf6f0]">
+      <section id="featured" className="relative overflow-hidden border-b border-stone-900/10 bg-[#faf6f0]">
         {/* Painterly Sakura Courtyard Backdrop with smooth cream feathering on mobile & desktop */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[#f5efe6]">
           <img
             src="/covers/hero-sakura-veranda.jpg"
             alt=""
+            width={1280}
+            height={720}
+            fetchPriority="high"
+            decoding="async"
             className="h-full w-full object-cover object-right opacity-95"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-[#faf6f0]/95 via-[#faf6f0]/75 to-[#faf6f0]/20 lg:hidden" />
@@ -352,8 +414,8 @@ function HomeShowcaseContent() {
                   OTAKU STORY ATELIER
                 </h1>
                 <p className="mt-3 text-sm text-stone-600">
-                  {loading
-                    ? 'Opening library veranda...'
+                  {novelsLoading
+                    ? 'Loading library veranda...'
                     : 'Sign in as Admin to upload illustrated volumes and anime explanation videos.'}
                 </p>
               </div>
@@ -362,7 +424,7 @@ function HomeShowcaseContent() {
 
           {/* Right Stage: Lightweight Hardcover Trio Showcase */}
           <div className="relative flex h-[280px] sm:h-[380px] lg:h-[440px] w-full min-w-0 flex-col items-center justify-center px-2">
-            {loading ? (
+            {novelsLoading ? (
               <div className="flex items-end justify-center gap-4">
                 <div className="hidden sm:block h-44 w-32 animate-pulse rounded-r-xl bg-stone-200/70" />
                 <div className="h-56 w-40 sm:h-72 sm:w-48 animate-pulse rounded-r-xl bg-stone-300/80 shadow-xl" />
@@ -382,8 +444,9 @@ function HomeShowcaseContent() {
                         className="group relative hidden sm:block h-48 w-32 lg:h-56 lg:w-38 -rotate-3 overflow-hidden rounded-r-xl rounded-l-xs border border-stone-900/15 bg-stone-900 shadow-lg transition-all duration-300 hover:-translate-y-1.5 hover:rotate-0 cursor-pointer"
                       >
                         <img
-                          src={prevNovel.coverImageUrl || '/covers/crimson-moon-academy.jpg'}
+                          src={optimizeImageUrl(prevNovel.coverImageUrl, 400) || '/covers/crimson-moon-academy.jpg'}
                           alt={prevNovel.title}
+                          decoding="async"
                           className="h-full w-full object-cover opacity-90 group-hover:opacity-100"
                         />
                         <div className="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/45 to-transparent" />
@@ -396,9 +459,10 @@ function HomeShowcaseContent() {
                     className="group relative z-10 block h-60 w-42 sm:h-76 sm:w-52 lg:h-84 lg:w-56 overflow-hidden rounded-r-xl rounded-l-xs border border-stone-900/20 bg-stone-900 shadow-[0_22px_45px_-12px_rgba(31,26,23,0.45)] transition-transform duration-300 hover:-translate-y-2"
                   >
                     <img
-                      src={activeNovel.coverImageUrl || '/covers/crimson-moon-academy.jpg'}
+                      src={optimizeImageUrl(activeNovel.coverImageUrl, 560) || '/covers/crimson-moon-academy.jpg'}
                       alt={activeNovel.title}
                       loading="eager"
+                      fetchPriority="high"
                       decoding="async"
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                     />
@@ -416,8 +480,9 @@ function HomeShowcaseContent() {
                         className="group relative hidden sm:block h-48 w-32 lg:h-56 lg:w-38 rotate-3 overflow-hidden rounded-r-xl rounded-l-xs border border-stone-900/15 bg-stone-900 shadow-lg transition-all duration-300 hover:-translate-y-1.5 hover:rotate-0 cursor-pointer"
                       >
                         <img
-                          src={nextNovel.coverImageUrl || '/covers/crimson-moon-academy.jpg'}
+                          src={optimizeImageUrl(nextNovel.coverImageUrl, 400) || '/covers/crimson-moon-academy.jpg'}
                           alt={nextNovel.title}
+                          decoding="async"
                           className="h-full w-full object-cover opacity-90 group-hover:opacity-100"
                         />
                         <div className="pointer-events-none absolute inset-y-0 left-0 w-2.5 bg-gradient-to-r from-black/45 to-transparent" />
@@ -487,7 +552,7 @@ function HomeShowcaseContent() {
           </div>
         )}
 
-        {loading ? (
+        {videosLoading ? (
           <div className="grid gap-7 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((n) => (
               <div key={n} className="space-y-3">
@@ -682,7 +747,7 @@ function HomeShowcaseContent() {
           </div>
         </div>
 
-        {loading ? (
+        {novelsLoading ? (
           <div className="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-5">
             {[1, 2, 3, 4, 5].map((n) => (
               <div

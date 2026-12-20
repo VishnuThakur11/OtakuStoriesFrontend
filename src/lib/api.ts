@@ -34,6 +34,24 @@ function getStoredToken(): string | null {
   }
 }
 
+export function hasStoredToken(): boolean {
+  return Boolean(getStoredToken());
+}
+
+/**
+ * Rewrites Cloudinary URLs on-the-fly to responsive WebP/AVIF thumbnails to keep page loads light.
+ */
+export function optimizeImageUrl(url: string | undefined, width = 560): string {
+  if (!url) return '';
+  if (!url.includes('res.cloudinary.com') || !url.includes('/image/upload/')) {
+    return url;
+  }
+  if (url.includes('/image/upload/f_auto')) {
+    return url;
+  }
+  return url.replace('/image/upload/', `/image/upload/f_auto,q_auto,w_${width},c_limit/`);
+}
+
 function setStoredToken(token: string | null): void {
   if (typeof window === 'undefined') return;
   try {
@@ -68,8 +86,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const cacheKey = `${method}:${path}`;
 
   if (!isGet) {
-    // Invalidate short-lived GET cache cleanly after any mutation
+    // Invalidate short-lived GET cache & home snapshot cleanly after any content mutation
     clientGetCache.clear();
+    if (typeof window !== 'undefined' && !path.startsWith('/progress')) {
+      try {
+        window.localStorage.removeItem('otaku_home_snapshot_v1');
+      } catch {
+        // Ignore storage errors
+      }
+    }
   } else {
     const cached = clientGetCache.get(cacheKey);
     if (cached && Date.now() < cached.expiresAt) {
@@ -89,12 +114,19 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...((options.headers as Record<string, string>) ?? {}),
   };
 
+  const isPublicCatalogGet =
+    isGet &&
+    (path === '/novels' ||
+      path.startsWith('/novels?') ||
+      path === '/videos' ||
+      path.startsWith('/videos?'));
+
   const exec = async (): Promise<T> => {
     const res = await fetch(`${API_BASE}${path}`, {
       ...options,
       credentials: 'include',
       headers,
-      cache: 'no-store',
+      cache: isPublicCatalogGet ? 'default' : 'no-store',
     });
 
     const payload = await res.json().catch(() => ({}));

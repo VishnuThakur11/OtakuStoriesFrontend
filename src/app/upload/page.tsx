@@ -60,8 +60,11 @@ function UploadPortalContent() {
   const [successSlug, setSuccessSlug] = useState('');
 
   useEffect(() => {
-    if (!authLoading && (!user || user.role !== 'admin')) {
-      router.replace('/login');
+    if (authLoading) return;
+    if (!user) {
+      router.replace('/login?redirect=%2Fupload');
+    } else if (user.role !== 'admin') {
+      router.replace('/');
     }
   }, [authLoading, user, router]);
 
